@@ -1,0 +1,32 @@
+{
+ "dataset": "PeptiAI Peptide Price Index",
+ "source_site": "https://peptiai.io",
+ "source_feed_generated_at_utc": [
+  "2026-12-07T08:44:07Z"
+ ],
+ "listings_rows": 45273,
+ "listings_vendors": 1315,
+ "listings_compounds": 175,
+ "listings_in_stock": 41278,
+ "tracking_params_stripped_from_urls": 0,
+ "non_vendor_urls_dropped": 0,
+ "daily_median_rows": 10116,
+ "daily_snapshot_days": [
+  "2026-11-26",
+  "2026-11-27",
+  "2026-11-28",
+  "2026-11-29",
+  "2026-11-30",
+  "2026-12-01",
+  "2026-12-02",
+  "2026-12-03",
+  "2026-12-04",
+  "2026-12-05",
+  "2026-12-06",
+  "2026-12-07"
+ ],
+ "parquet_written": true,
+ "license": "CC BY 4.0",
+ "attribution": "PeptiAI.io",
+ "operator": "Forseti Ventures, Inc."
+}
