@@ -88,14 +88,60 @@ def load_open_feed(site):
     return rows, sorted(g for g in gens if g)
 
 
-def build_listings(site):
+def _host(url):
+    try:
+        u = url if "//" in (url or "") else "//" + (url or "")
+        return (urlparse(u).hostname or "").lower().removeprefix("www.")
+    except ValueError:
+        return ""
+
+
+def load_denylist(site):
+    """The site's vendor denylist (data/vendor_denylist.json): vendors removed from the catalog on purpose.
+    Same rule as the site's scripts/vendor_denylist.py: a vendor is denied if its slug or its domain is listed."""
+    p = os.path.join(site, "data", "vendor_denylist.json")
+    entries = json.load(open(p, encoding="utf-8")).get("vendors", []) if os.path.exists(p) else []
+    slugs = {d["slug"] for d in entries if d.get("slug")}
+    domains = {d["domain"].lower().removeprefix("www.") for d in entries if d.get("domain")}
+    # History snapshots store only vendor slugs, so map slug -> domains from the site's vendor records.
+    slug_domains = defaultdict(set)
+    p = os.path.join(site, "data", "prices.json")
+    if os.path.exists(p):
+        for s, v in (json.load(open(p, encoding="utf-8")).get("vendors") or {}).items():
+            slug_domains[s].add(_host(v.get("url")))
+    p = os.path.join(site, "data", "vendors.json")
+    if os.path.exists(p):
+        for x in json.load(open(p, encoding="utf-8")):
+            if isinstance(x, dict) and x.get("slug"):
+                slug_domains[x["slug"]].add(_host(x.get("url") or x.get("site")))
+    p = os.path.join(site, "data", "links.json")
+    if os.path.exists(p):
+        for s, m in (json.load(open(p, encoding="utf-8")).get("vendors") or {}).items():
+            if isinstance(m, dict):
+                slug_domains[s].add(_host(m.get("site")))
+    slug_domains = {s: d - {""} for s, d in slug_domains.items()}
+
+    def denied(slug=None, url=None):
+        if slug and slug in slugs:
+            return True
+        if url and _host(url) in domains:
+            return True
+        return bool(slug and slug_domains.get(slug, set()) & domains)
+
+    return denied, len(entries)
+
+
+def build_listings(site, denied=lambda slug=None, url=None: False):
     rows, gens = load_open_feed(site)
-    out, stripped, dropped = [], 0, 0
+    out, stripped, dropped, denied_dropped = [], 0, 0, 0
     for r in rows:
         url = r.get("source_url") or ""
         u = urlparse(url)
         if u.scheme not in ("http", "https") or not u.netloc or u.netloc.endswith("peptiai.io"):
             dropped += 1
+            continue
+        if denied(r.get("vendor_slug"), url):
+            denied_dropped += 1
             continue
         cu = clean_url(url)
         if cu != url:
@@ -113,7 +159,8 @@ def build_listings(site):
             "peptiai_page": r.get("peptiai_page") or f"https://peptiai.io/compounds/{r['compound_slug']}/",
         })
     out.sort(key=lambda x: (x["compound_slug"], x["vendor_slug"], x["size_mg"], x["price_usd"], x["url"]))
-    return out, {"feed_generated_at": gens, "tracking_params_stripped": stripped, "non_vendor_urls_dropped": dropped}
+    return out, {"feed_generated_at": gens, "tracking_params_stripped": stripped, "non_vendor_urls_dropped": dropped,
+            "denylisted_vendor_rows_dropped": denied_dropped}
 
 
 def compound_names(site, listings):
@@ -133,12 +180,14 @@ def quantile(xs, q):
     return xs[f] + (xs[c] - xs[f]) * (k - f)
 
 
-def build_daily(site, names):
+def build_daily(site, names, denied=lambda slug=None, url=None: False):
     """Daily median listed $/mg by compound and vial size, same method as https://peptiai.io/price-index/:
     in-stock single vials only; each vendor counts once per compound and size (its cheapest listing);
     $/mg = listed price / labeled mg. No outlier trimming."""
     out = []
     days = []
+    excluded_vendors = set()
+    excluded_rows = 0
     for p in sorted(glob.glob(os.path.join(site, "data", "history", "????-??-??.json"))):
         snap = json.load(open(p, encoding="utf-8"))
         day = snap["date"]
@@ -146,6 +195,10 @@ def build_daily(site, names):
         per_vendor = defaultdict(dict)
         listings = defaultdict(int)
         for v, c, mg, price in snap["rows"]:
+            if denied(v):
+                excluded_vendors.add(v)
+                excluded_rows += 1
+                continue
             if not mg or mg <= 0 or not price or price <= 0:
                 continue
             k = (c, float(mg))
@@ -164,7 +217,8 @@ def build_daily(site, names):
                 "p75_usd_per_mg": quantile(vals, 0.75),
             })
     out.sort(key=lambda x: (x["date"], x["compound_slug"], x["vial_size_mg"]))
-    return out, days
+    return out, days, {"denylisted_vendors_excluded_from_history": len(excluded_vendors),
+                       "denylisted_history_rows_excluded": excluded_rows}
 
 
 def write_csv(path, cols, rows, nd_cols):
@@ -226,9 +280,10 @@ def main():
     data = os.path.join(os.path.abspath(a.out), "data")
     os.makedirs(data, exist_ok=True)
 
-    listings, info = build_listings(site)
+    denied, denylist_entries = load_denylist(site)
+    listings, info = build_listings(site, denied)
     names = compound_names(site, listings)
-    daily, days = build_daily(site, names)
+    daily, days, dinfo = build_daily(site, names, denied)
 
     bad = scan_urls(listings)
     if bad:
@@ -254,6 +309,10 @@ def main():
         "non_vendor_urls_dropped": info["non_vendor_urls_dropped"],
         "daily_median_rows": len(daily),
         "daily_snapshot_days": days,
+        "listings_denylisted_vendor_rows_dropped": info["denylisted_vendor_rows_dropped"],
+        "denylist_entries": denylist_entries,
+        "denylisted_vendors_excluded_from_history": dinfo["denylisted_vendors_excluded_from_history"],
+        "denylisted_history_rows_excluded": dinfo["denylisted_history_rows_excluded"],
         "parquet_written": pq_ok,
         "license": "CC BY 4.0",
         "attribution": "PeptiAI.io",

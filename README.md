@@ -75,7 +75,9 @@ information is included. A vendor's presence in the data is not a recommendation
 
 Method: in-stock single vials only. Each vendor counts once per compound and size (its cheapest listing).
 Price per mg = listed price ÷ labeled mg. No outlier trimming, so check `vendors_in_stock` before reading small panels.
-This matches the by-size table at https://peptiai.io/price-index/. Coverage grew from 22 vendors (2026-11-26) to about
+This matches the by-size table at https://peptiai.io/price-index/.
+Vendors that PeptiAI has removed from its catalog (its vendor denylist) are excluded from the history and from the
+listings. The denylist itself is not published. Coverage grew from 22 vendors (2026-11-26) to about
 1,300 (from 2026-12-03), so early-day medians are not comparable to later ones. Full method:
 https://peptiai.io/methodology/
 

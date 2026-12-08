@@ -25,6 +25,10 @@
   "2026-12-06",
   "2026-12-07"
  ],
+ "listings_denylisted_vendor_rows_dropped": 0,
+ "denylist_entries": 21,
+ "denylisted_vendors_excluded_from_history": 7,
+ "denylisted_history_rows_excluded": 138,
  "parquet_written": true,
  "license": "CC BY 4.0",
  "attribution": "PeptiAI.io",
