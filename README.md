@@ -82,7 +82,7 @@ https://peptiai.io/methodology/
 ## Update cadence
 
 PeptiAI refreshes vendor prices once a day (evening, US Central time) and rebuilds the site feeds. This dataset is
-regenerated from that build with `scripts/export.py`; releases are planned daily to weekly.
+regenerated from that build with `scripts/export.py`.
 
 ```
 python3 scripts/export.py --site /path/to/peptiai-site-build
